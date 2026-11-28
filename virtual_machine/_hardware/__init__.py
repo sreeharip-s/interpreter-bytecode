@@ -1,0 +1,1 @@
+# hardware layer (cpu + ram)

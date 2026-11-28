@@ -1,6 +1,7 @@
 # cpu.py - the actual processor.
 # an instruction is just a packet in ram: ["LDA", 5], ["OUT"], ["HLT"], etc.
 # the assembler turns labels into numbers before we ever get here.
+# it's basically a while loop with delusions of grandeur.
 
 import virtual_machine._hardware.ram as RAM
 
@@ -13,7 +14,7 @@ class CPU:
         self.is_running = True  # ded switc
         self.trace = trace
         self.zero = False  # flag from CMP
-        self.less = False  # acc < operand
+        self.less = False  # acc < operand, flags only move when CMP says so
         self.steps = 0
 
     # ------------------------- little helpers -------------------------
@@ -71,7 +72,7 @@ class CPU:
 
     # --------------------------- execution ----------------------------
     def step(self):
-        # run one instruction. returns False once we halt
+        # one fetch-decode-execute, coming right up
         if not self.is_running:
             return False
 
@@ -209,8 +210,16 @@ class CPU:
             print(self.acc)
             self._advance()
 
+        elif opcode == "OUTN":
+            print(self.acc, end="")
+            self._advance()
+
         elif opcode == "OUTS":
             print(operand if operand is not None else "")
+            self._advance()
+
+        elif opcode == "OUTSN":
+            print(operand if operand is not None else "", end="")
             self._advance()
 
         elif opcode == "OUTNL":
@@ -223,6 +232,7 @@ class CPU:
         else:
             raise ValueError(f"[CPU PANIC] Unknown opcode '{opcode}' at {addr_str}")
 
+        # trace after the instruction so pc/acc are current
         self.steps += 1
         if self.trace:
             shown = "" if operand is None else " " + repr(operand)
@@ -231,6 +241,7 @@ class CPU:
 
     def run(self, max_steps=100_000):
         # keep going until HLT (or until we've clearly looped forever)
+        # if this never halts, that's a you problem, but we cap it anyway
         while self.is_running:
             if max_steps is not None and self.steps >= max_steps:
                 raise RuntimeError(

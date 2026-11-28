@@ -1,6 +1,7 @@
 # ram.py - the memory controller for the vm.
 # every address holds a list of "words" so an instruction packet like
 # ["LDA", 5] and plain data can both live in the same address space.
+# yes, the whole "8 gigs" thing was a lie.
 
 import asyncio
 
@@ -19,6 +20,7 @@ def format_address(index):
 
 
 def _build_memory(slots):
+    # every slot starts empty, like my motivation on mondays
     return {format_address(i): [] for i in range(slots)}
 
 
@@ -41,6 +43,7 @@ def resize(slots):
 
 def normalize(address):
     # int or "0x..." -> the canonical address string
+    # pass garbage and you get a KeyError with attitude
     if isinstance(address, int):
         normalized = format_address(address)
     elif isinstance(address, str):
@@ -67,15 +70,15 @@ class MemoryAddress:
         self.address = address
 
     def fetch(self):
-        """Fetches the raw slot contents."""
+        # fetches the raw slot contents
         return memory_space.get(self.address)
 
     def store(self, data):
-        """Overwrites this slot with data."""
+        # overwrites this slot with data
         return write(self.address, data)
 
     async def free(self, s: float = 0):
-        """ASYNC: Clears the data at this address after s seconds."""
+        # ASYNC: clears the data at this address after s seconds
         await asyncio.sleep(s)
         memory_space.get(self.address, []).clear()
         return None
@@ -86,6 +89,7 @@ _MISSING = object()
 
 def load(address, data=_MISSING, *extra):
     # load(addr, ["LDA", 5]) and load(addr, "LDA", 5) both give ["LDA", 5]
+    # appending is how an instruction packet gets built word by word
     addr = _require(address)
 
     values = []
@@ -102,6 +106,7 @@ def load(address, data=_MISSING, *extra):
 
 def write(address, data):
     # overwrite the slot instead of appending
+    # no hoarding old words here
     addr = _require(address)
     if isinstance(data, (list, tuple)):
         memory_space[addr] = list(data)
@@ -121,6 +126,7 @@ def read(address):
 
 def peek(address, default=None):
     # last word written at this address (that's what data ops care about)
+    # data ops are nosy like that
     slot = read(address)
     if not slot:
         return default

@@ -2,6 +2,7 @@
 # two passes:
 #   1. work out where every label actually lives
 #   2. go back and swap label operands for those addresses
+# first pass is vibes, second pass is actual work.
 
 import ast
 import re
@@ -62,12 +63,12 @@ class Assembler:
         "MUL", "MULM", "DIV", "DIVM", "IDIV", "IDIVM", "MOD", "MODM",
         "CMP", "CMPM", "CLX", "INC", "DEC",
         "JMP", "JZ", "JE", "JNZ", "JNE", "JLT", "JGT", "JLE", "JGE",
-        "OUT", "OUTS", "OUTNL", "HLT", "HALT", "STOP",
+        "OUT", "OUTN", "OUTS", "OUTSN", "OUTNL", "HLT", "HALT", "STOP",
     }
 
     NO_OPERAND = {
         "NOP", "CLX", "INC", "DEC",
-        "OUT", "OUTNL", "HLT", "HALT", "STOP",
+        "OUT", "OUTN", "OUTNL", "HLT", "HALT", "STOP",
     }
 
     DATA_OPS = {
@@ -79,6 +80,7 @@ class Assembler:
     def assemble(self, source):
         statements = self._parse(source)
 
+        # count the code first so data can live after it
         code_count = sum(
             1 for s in statements if s["section"] == "code" and s["opcode"]
         )
@@ -173,7 +175,7 @@ class Assembler:
         section = "code"
 
         for lineno, raw in enumerate(source.splitlines(), 1):
-            line = self._strip_comment(raw).strip()
+            line = self._strip_comment(raw.lstrip("\ufeff")).strip()
             if not line:
                 continue
 
@@ -194,6 +196,7 @@ class Assembler:
                     continue
 
             # labels can stack and can sit in front of an instruction
+            # because of course someone is gonna write "a: b: LDA 5"
             while True:
                 match = _LABEL_RE.match(line)
                 if not match:
@@ -225,6 +228,7 @@ class Assembler:
 
     def _strip_comment(self, line):
         # ; and # start comments, but not inside strings
+        # the '#' in OUTS "#definitely_not_a_comment" is load-bearing
         quote = None
         escaped = False
         for i, char in enumerate(line):
@@ -251,7 +255,7 @@ class Assembler:
         if operand is None:
             raise AssemblerError(f"{opcode} needs an operand (line {line})")
 
-        if opcode == "OUTS":
+        if opcode in ("OUTS", "OUTSN"):
             return self._parse_string(operand, line)
 
         return self._resolve_value(operand, labels, line)
@@ -270,9 +274,12 @@ class Assembler:
         try:
             return int(text, 0)
         except ValueError:
-            raise AssemblerError(
-                f"unknown label or bad number '{text}' on line {line}"
-            )
+            try:
+                return float(text)
+            except ValueError:
+                raise AssemblerError(
+                    f"unknown label or bad number '{text}' on line {line}"
+                )
 
     def _parse_string(self, text, line):
         if text is None:
@@ -286,6 +293,7 @@ class Assembler:
         return value
 
     def _literal_int(self, text, line):
+        # negative sizes make no sense, even out here
         try:
             value = int(text, 0)
         except (TypeError, ValueError):
